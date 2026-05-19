@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>观众互动 · 报名与抽奖展示</title>
+    <!-- QRCode 生成库 -->
+    <script src="https://cdn.jsdelivr.net/npm/qrcodejs2@0.0.2/qrcode.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: linear-gradient(145deg, #f2f6fc 0%, #e9eef4 100%);
+            font-family: 'Segoe UI', 'PingFang SC', Roboto, sans-serif;
+            padding: 20px;
+            min-height: 100vh;
+        }
+        .container { max-width: 1300px; margin: 0 auto; }
+        .card {
+            background: rgba(255,255,255,0.95);
+            border-radius: 2rem;
+            box-shadow: 0 20px 35px -10px rgba(0,0,0,0.1);
+            padding: 1.5rem;
+            margin-bottom: 1.8rem;
+        }
+        .lottery-stage {
+            background: #1a2a36;
+            border-radius: 2rem;
+            padding: 1.5rem;
+            text-align: center;
+            color: white;
+            box-shadow: inset 0 0 8px rgba(0,0,0,0.3), 0 12px 20px rgba(0,0,0,0.2);
+        }
+        .rolling-name {
+            font-size: 2.8rem;
+            font-weight: 800;
+            background: linear-gradient(135deg, #FFDF85, #FFB347);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            min-height: 5rem;
+            word-break: break-word;
+        }
+        .countdown-timer {
+            font-size: 1.2rem;
+            background: #00000066;
+            display: inline-block;
+            padding: 5px 18px;
+            border-radius: 40px;
+            margin: 12px 0;
+        }
+        .status-badge {
+            display: inline-block;
+            background: #eef2f7;
+            padding: 4px 16px;
+            border-radius: 40px;
+            font-size: 0.8rem;
+            font-weight: bold;
+        }
+        .status-open { background: #d4edda; color: #155724; }
+        .status-closed { background: #f8d7da; color: #721c24; }
+        .two-cols {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 15px;
+            margin: 15px 0;
+        }
+        .two-cols > div { flex: 1; min-width: 150px; }
+        input, button {
+            border-radius: 60px;
+            border: none;
+            outline: none;
+            font-size: 0.9rem;
+        }
+        input {
+            background: #f4f9ff;
+            border: 1px solid #d0dfec;
+            padding: 12px 18px;
+            width: 100%;
+        }
+        button {
+            background: #2c5f8a;
+            color: white;
+            font-weight: 600;
+            padding: 12px 24px;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+        button:hover { background: #1f4564; transform: translateY(-2px); }
+        .btn-submit { background: #2c9b6e; width: 100%; }
+        .qr-box {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            flex-wrap: wrap;
+            background: #fff6ea;
+            border-radius: 1.5rem;
+            padding: 10px 20px;
+            margin-top: 12px;
+        }
+        .info-text { font-size: 0.7rem; color: #4a627a; word-break: break-all; }
+        .counter { font-size: 0.9rem; background: #eceff5; padding: 6px 16px; border-radius: 30px; display: inline-block; }
+        @media (max-width: 700px) {
+            .rolling-name { font-size: 1.8rem; }
+            body { padding: 12px; }
+        }
+        footer { text-align: center; font-size: 0.7rem; margin-top: 2rem; opacity: 0.7; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <!-- 抽奖大屏区域（同步显示管理端的抽奖动画及结果） -->
+    <div class="lottery-stage">
+        <div style="font-size: 1rem; opacity: 0.9;">🎉 现场幸运抽奖 🎉</div>
+        <div class="rolling-name" id="rollingName">✨ 等待抽奖 ✨</div>
+        <div class="countdown-timer" id="countdownDisplay">⚡ 未开始</div>
+        <div id="finalResultMsg" style="margin-top: 8px; background: #00000055; border-radius: 60px; padding: 5px 12px; display: inline-block; font-size: 0.9rem;"></div>
+    </div>
+
+    <!-- 报名表单区域 -->
+    <div class="card">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; margin-bottom: 12px;">
+            <h3>📝 观众报名通道</h3>
+            <span class="status-badge" id="statusBadge">加载中...</span>
+        </div>
+        <div class="two-cols">
+            <div><input type="text" id="regName" placeholder="真实姓名 *" autocomplete="off"></div>
+            <div><input type="tel" id="regPhone" placeholder="手机号码 *" autocomplete="off"></div>
+            <div><button id="submitRegBtn" class="btn-submit">✅ 立即报名</button></div>
+        </div>
+        <div id="formMsg" style="font-size: 13px; margin-top: 6px; color: #e67e22;"></div>
+        <div style="margin-top: 15px; display: flex; justify-content: space-between; align-items: center;">
+            <div class="counter" id="totalCounter">📋 当前报名: 0 人</div>
+            <div style="font-size: 0.7rem;">⭐ 分享本页面链接或二维码给好友</div>
+        </div>
+        <div class="qr-box">
+            <div id="qrcode" style="min-width: 100px;"></div>
+            <div class="info-text" id="pageUrlTip">二维码生成中...</div>
+        </div>
+    </div>
+    <footer>本页面仅供观众报名与观看抽奖结果 · 后台管理请打开管理页面</footer>
+</div>
+
+<script>
+    // ---------- 共享数据key ----------
+    const STORAGE_PARTICIPANTS = 'lottery_participants';
+    const STORAGE_REG_ACTIVE = 'lottery_regActive';
+    const STORAGE_CUSTOM_TITLE = 'lottery_customTitle';
+    const STORAGE_DISPLAY = 'lottery_display';     // 抽奖展示状态 { isRolling, currentName, finalWinnersText, countdownText, resultText }
+
+    // DOM 元素
+    const rollingNameDiv = document.getElementById('rollingName');
+    const countdownDisplay = document.getElementById('countdownDisplay');
+    const finalResultMsg = document.getElementById('finalResultMsg');
+    const regName = document.getElementById('regName');
+    const regPhone = document.getElementById('regPhone');
+    const submitBtn = document.getElementById('submitRegBtn');
+    const formMsg = document.getElementById('formMsg');
+    const statusBadge = document.getElementById('statusBadge');
+    const totalCounterSpan = document.getElementById('totalCounter');
+
+    let participants = [];
+    let registrationActive = true;
+    let customTitle = "观众互动抽奖";
+
+    // 辅助函数：加载报名数据及状态
+    function loadParticipants() {
+        const raw = localStorage.getItem(STORAGE_PARTICIPANTS);
+        if (raw) {
+            try { participants = JSON.parse(raw); } catch(e) { participants = []; }
+        } else { participants = []; }
+        updateCounter();
+    }
+    function saveParticipants() {
+        localStorage.setItem(STORAGE_PARTICIPANTS, JSON.stringify(participants));
+    }
+    function loadRegActive() {
+        const val = localStorage.getItem(STORAGE_REG_ACTIVE);
+        if (val !== null) registrationActive = (val === 'true');
+        else registrationActive = true;
+        updateRegStatusUI();
+    }
+    function saveRegActive() {
+        localStorage.setItem(STORAGE_REG_ACTIVE, registrationActive);
+    }
+    function loadCustomTitle() {
+        const title = localStorage.getItem(STORAGE_CUSTOM_TITLE);
+        if (title) {
+            customTitle = title;
+            document.title = customTitle + " · 报名与抽奖";
+        } else {
+            document.title = "观众抽奖 · 报名";
+        }
+    }
+
+    function updateCounter() {
+        totalCounterSpan.innerText = `📋 当前报名: ${participants.length} 人`;
+    }
+
+    function updateRegStatusUI() {
+        if (registrationActive) {
+            statusBadge.innerHTML = '✅ 报名开放中';
+            statusBadge.className = 'status-badge status-open';
+            submitBtn.disabled = false;
+            submitBtn.style.opacity = '1';
+        } else {
+            statusBadge.innerHTML = '⛔ 报名已停止';
+            statusBadge.className = 'status-badge status-closed';
+            submitBtn.disabled = true;
+            submitBtn.style.opacity = '0.6';
+        }
+    }
+
+    // 添加报名 (校验+存储)
+    function addParticipant(name, phone) {
+        if (!registrationActive) {
+            showMsg("报名通道已关闭，无法提交", "error");
+            return false;
+        }
+        const trimmedName = name.trim();
+        const trimmedPhone = phone.trim();
+        if (!trimmedName) { showMsg("请填写姓名", "error"); return false; }
+        if (!trimmedPhone || !/^1[3-9]\d{9}$|^0\d{2,3}-?\d{7,8}$/.test(trimmedPhone)) {
+            showMsg("请填写有效的手机号", "error");
+            return false;
+        }
+        const exists = participants.some(p => p.phone === trimmedPhone);
+        if (exists) { showMsg("该手机号已报名", "error"); return false; }
+        const newId = Date.now() + '-' + Math.random().toString(36).substr(2, 8);
+        const newParticipant = {
+            id: newId,
+            name: trimmedName,
+            phone: trimmedPhone,
+            timestamp: new Date().toISOString()
+        };
+        participants.push(newParticipant);
+        saveParticipants();
+        updateCounter();
+        showMsg(`✅ ${trimmedName} 报名成功！`, "success");
+        return true;
+    }
+
+    function showMsg(msg, type) {
+        formMsg.innerText = msg;
+        formMsg.style.color = type === 'error' ? '#dc3545' : '#2c9b6e';
+        setTimeout(() => { if (formMsg.innerText === msg) formMsg.innerText = ''; }, 2500);
+    }
+
+    // 监听抽奖展示状态的跨页面更新
+    function updateDisplayFromStorage() {
+        const displayRaw = localStorage.getItem(STORAGE_DISPLAY);
+        if (!displayRaw) return;
+        try {
+            const display = JSON.parse(displayRaw);
+            if (display.isRolling) {
+                // 滚动中，显示当前滚动名字
+                if (display.currentName) rollingNameDiv.innerText = display.currentName;
+                if (display.countdownText) countdownDisplay.innerText = display.countdownText;
+                if (display.resultText) finalResultMsg.innerText = display.resultText;
+            } else {
+                // 非滚动，显示最终结果
+                if (display.finalWinnersText) rollingNameDiv.innerText = display.finalWinnersText;
+                if (display.countdownText) countdownDisplay.innerText = display.countdownText;
+                if (display.resultText) finalResultMsg.innerText = display.resultText;
+            }
+            // 如果抽奖结束且有结果，额外保证显示
+            if (display.finalWinnersText && !display.isRolling) {
+                rollingNameDiv.innerText = display.finalWinnersText;
+            }
+        } catch(e) {}
+    }
+
+    // 同时监听storage事件（其他标签页修改）
+    window.addEventListener('storage', (e) => {
+        if (e.key === STORAGE_DISPLAY) {
+            updateDisplayFromStorage();
+        }
+        if (e.key === STORAGE_PARTICIPANTS) {
+            loadParticipants();
+        }
+        if (e.key === STORAGE_REG_ACTIVE) {
+            loadRegActive();
+        }
+        if (e.key === STORAGE_CUSTOM_TITLE) {
+            loadCustomTitle();
+        }
+    });
+
+    // 初始化二维码
+    function initQRCode() {
+        const qrDiv = document.getElementById('qrcode');
+        qrDiv.innerHTML = '';
+        let currentUrl = window.location.href;
+        const tipSpan = document.getElementById('pageUrlTip');
+        if (currentUrl.startsWith('file://')) {
+            tipSpan.innerHTML = '⚠️ 本地文件模式，请部署至HTTP服务器后扫码有效，但您可以分享本链接。';
+        } else {
+            tipSpan.innerHTML = `📲 扫码打开本报名页：${currentUrl}`;
+        }
+        try {
+            new QRCode(qrDiv, {
+                text: currentUrl,
+                width: 100,
+                height: 100,
+                colorDark: "#1f4970",
+                colorLight: "#ffffff",
+                correctLevel: QRCode.CorrectLevel.L
+            });
+        } catch(e) { qrDiv.innerHTML = '<div>二维码生成失败</div>'; }
+    }
+
+    // 定时轮询保证显示同步（兜底）
+    setInterval(() => {
+        updateDisplayFromStorage();
+        loadParticipants();    // 同步人数
+        loadRegActive();       // 同步报名开关
+        loadCustomTitle();
+    }, 800);
+
+    // 提交报名
+    submitBtn.addEventListener('click', () => {
+        const name = regName.value;
+        const phone = regPhone.value;
+        if (addParticipant(name, phone)) {
+            regName.value = '';
+            regPhone.value = '';
+        }
+    });
+    // 回车快捷报名
+    regName.addEventListener('keypress', (e) => { if(e.key === 'Enter') submitBtn.click(); });
+    regPhone.addEventListener('keypress', (e) => { if(e.key === 'Enter') submitBtn.click(); });
+
+    // 初始加载
+    loadParticipants();
+    loadRegActive();
+    loadCustomTitle();
+    updateRegStatusUI();
+    updateDisplayFromStorage();
+    initQRCode();
+</script>
+</body>
+</html>

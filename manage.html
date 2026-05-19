@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>管理端 · 抽奖控制系统</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: #eef2f8;
+            font-family: 'Segoe UI', Roboto, sans-serif;
+            padding: 20px;
+        }
+        .container { max-width: 1400px; margin: 0 auto; }
+        .card {
+            background: white;
+            border-radius: 1.8rem;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.08);
+            padding: 1.5rem;
+            margin-bottom: 1.8rem;
+        }
+        .flex-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 16px;
+            align-items: flex-end;
+            margin-bottom: 15px;
+        }
+        .control-group { flex: 1; min-width: 150px; }
+        label {
+            font-weight: 600;
+            font-size: 0.7rem;
+            text-transform: uppercase;
+            display: block;
+            margin-bottom: 4px;
+            color: #4a627a;
+        }
+        input, button {
+            border-radius: 60px;
+            border: none;
+            outline: none;
+            font-size: 0.9rem;
+        }
+        input {
+            background: #f4f9ff;
+            border: 1px solid #d0dfec;
+            padding: 10px 16px;
+            width: 100%;
+        }
+        button {
+            background: #2c5f8a;
+            color: white;
+            font-weight: 600;
+            padding: 10px 24px;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+        button:hover { background: #1f4564; transform: translateY(-2px); }
+        .btn-warning { background: #e67e22; }
+        .btn-danger { background: #c44536; }
+        .btn-success { background: #2c9b6e; }
+        .btn-secondary { background: #5c6f87; }
+        .btn-outline {
+            background: transparent;
+            border: 1.5px solid #2c5f8a;
+            color: #2c5f8a;
+        }
+        .table-wrapper {
+            overflow-x: auto;
+            border-radius: 1.2rem;
+            margin-top: 1rem;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            background: white;
+        }
+        th, td {
+            padding: 12px 10px;
+            text-align: left;
+            border-bottom: 1px solid #e9edf2;
+        }
+        th { background: #eef3fc; }
+        .delete-btn {
+            background: none;
+            color: #c0392b;
+            padding: 4px 12px;
+            box-shadow: none;
+        }
+        .lottery-preview {
+            background: #1e2b38;
+            border-radius: 1.5rem;
+            padding: 15px;
+            color: white;
+            text-align: center;
+            margin-top: 20px;
+        }
+        .rolling-name-preview {
+            font-size: 1.6rem;
+            font-weight: bold;
+            background: linear-gradient(135deg,#FFD966,#FFB347);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            min-height: 4rem;
+        }
+        .status-badge {
+            display: inline-block;
+            background: #eef2f7;
+            padding: 4px 16px;
+            border-radius: 40px;
+            font-size: 0.8rem;
+        }
+        .status-open { background: #d4edda; color: #155724; }
+        .status-closed { background: #f8d7da; color: #721c24; }
+        hr { margin: 18px 0; border: 0; height: 1px; background: #cbdde9; }
+        .counter { font-size: 0.85rem; background: #eceff5; padding: 5px 14px; border-radius: 30px; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="card">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;">
+            <h2>🎛️ 抽奖管理后台</h2>
+            <span class="status-badge" id="statusBadge">报名状态</span>
+        </div>
+        <div class="flex-row">
+            <div class="control-group">
+                <label>🎨 自定义标题 (同步至观众页)</label>
+                <input type="text" id="customTitleInput" placeholder="活动标题" value="幸运大抽奖">
+            </div>
+            <div class="control-group">
+                <label>🎲 抽取人数</label>
+                <input type="number" id="drawCount" min="1" max="30" value="1">
+            </div>
+            <div class="control-group">
+                <label>⏱️ 滚动秒数</label>
+                <input type="number" id="rollSeconds" min="1" max="6" step="0.5" value="2">
+            </div>
+            <div class="control-group">
+                <button id="startDrawBtn" style="background:#ff8c42;">🌟 开始抽奖 🌟</button>
+            </div>
+        </div>
+        <div style="display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 12px;">
+            <button id="startRegBtn" class="btn-success">▶ 开始报名</button>
+            <button id="stopRegBtn" class="btn-danger">⏸️ 停止报名</button>
+            <button id="resetAllBtn" class="btn-warning">🔄 重置所有报名</button>
+            <button id="exportTableBtn" class="btn-secondary">📎 导出CSV</button>
+            <button id="clearAllBtn" class="btn-outline">🧹 清空表格</button>
+        </div>
+        <div class="table-wrapper">
+            <table id="participantTable">
+                <thead><tr><th>#</th><th>姓名</th><th>手机号</th><th>报名时间</th><th>操作</th></tr></thead>
+                <tbody id="tableBody"><tr><td colspan="5">加载中...</td></tr></tbody>
+            </table>
+        </div>
+        <div class="counter" id="totalCounter">📋 当前报名: 0 人</div>
+    </div>
+
+    <!-- 本地抽奖预览区 (管理端也能看到滚动) -->
+    <div class="lottery-preview">
+        <div style="font-size: 0.9rem;">🎰 抽奖实时预览 (同步至观众端)</div>
+        <div class="rolling-name-preview" id="previewRollingName">✨ 待抽奖 ✨</div>
+        <div id="previewCountdown" style="font-family: monospace; font-size: 0.9rem;">⚡</div>
+        <div id="previewFinalResult" style="font-size: 0.8rem; margin-top: 5px;"></div>
+    </div>
+</div>
+
+<script>
+    // ---------- 共享key ----------
+    const STORAGE_PARTICIPANTS = 'lottery_participants';
+    const STORAGE_REG_ACTIVE = 'lottery_regActive';
+    const STORAGE_CUSTOM_TITLE = 'lottery_customTitle';
+    const STORAGE_DISPLAY = 'lottery_display';
+
+    // DOM 元素
+    const customTitleInput = document.getElementById('customTitleInput');
+    const drawCountInput = document.getElementById('drawCount');
+    const rollSecondsInput = document.getElementById('rollSeconds');
+    const startDrawBtn = document.getElementById('startDrawBtn');
+    const startRegBtn = document.getElementById('startRegBtn');
+    const stopRegBtn = document.getElementById('stopRegBtn');
+    const resetAllBtn = document.getElementById('resetAllBtn');
+    const exportTableBtn = document.getElementById('exportTableBtn');
+    const clearAllBtn = document.getElementById('clearAllBtn');
+    const tableBody = document.getElementById('tableBody');
+    const statusBadge = document.getElementById('statusBadge');
+    const totalCounterSpan = document.getElementById('totalCounter');
+    // 预览区
+    const previewRolling = document.getElementById('previewRollingName');
+    const previewCountdown = document.getElementById('previewCountdown');
+    const previewFinal = document.getElementById('previewFinalResult');
+
+    let participants = [];
+    let registrationActive = true;
+    let isRolling = false;
+    let rollingInterval = null, rollingTimeout = null;
+
+    // 加载/保存 participants
+    function loadParticipants() {
+        const raw = localStorage.getItem(STORAGE_PARTICIPANTS);
+        if (raw) { try { participants = JSON.parse(raw); } catch(e) { participants = []; } }
+        else { participants = []; }
+        renderTable();
+        updateTotalCounter();
+    }
+    function saveParticipants() {
+        localStorage.setItem(STORAGE_PARTICIPANTS, JSON.stringify(participants));
+        // 触发其他标签页更新
+        window.dispatchEvent(new StorageEvent('storage', { key: STORAGE_PARTICIPANTS }));
+    }
+    function updateTotalCounter() {
+        totalCounterSpan.innerText = `📋 当前报名: ${participants.length} 人`;
+    }
+
+    // 渲染表格
+    function renderTable() {
+        if (!tableBody) return;
+        if (!participants.length) {
+            tableBody.innerHTML = '<tr><td colspan="5" style="text-align:center;">暂无报名者</td></tr>';
+            return;
+        }
+        let html = '';
+        participants.forEach((p, idx) => {
+            const timeStr = p.timestamp ? new Date(p.timestamp).toLocaleString() : '未知';
+            html += `<tr>
+                        <td>${idx+1}</td>
+                        <td>${escapeHtml(p.name)}</td>
+                        <td>${escapeHtml(p.phone)}</td>
+                        <td>${timeStr}</td>
+                        <td><button class="delete-btn" data-id="${p.id}">删除</button></td>
+                     </tr>`;
+        });
+        tableBody.innerHTML = html;
+        document.querySelectorAll('.delete-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                const id = btn.getAttribute('data-id');
+                participants = participants.filter(p => p.id !== id);
+                saveParticipants();
+                loadParticipants(); // 重新加载渲染
+            });
+        });
+    }
+    function escapeHtml(str) {
+        if(!str) return '';
+        return str.replace(/[&<>]/g, m => m==='&'?'&amp;':m==='<'?'&lt;':'&gt;');
+    }
+
+    // 报名开关
+    function setRegistrationActive(active) {
+        registrationActive = active;
+        localStorage.setItem(STORAGE_REG_ACTIVE, registrationActive);
+        updateRegBadge();
+        window.dispatchEvent(new StorageEvent('storage', { key: STORAGE_REG_ACTIVE }));
+    }
+    function updateRegBadge() {
+        if (registrationActive) {
+            statusBadge.innerHTML = '✅ 报名开放中';
+            statusBadge.className = 'status-badge status-open';
+        } else {
+            statusBadge.innerHTML = '⛔ 报名已停止';
+            statusBadge.className = 'status-badge status-closed';
+        }
+    }
+
+    // 自定义标题
+    function syncCustomTitle() {
+        let title = customTitleInput.value.trim();
+        if (!title) title = "抽奖活动";
+        localStorage.setItem(STORAGE_CUSTOM_TITLE, title);
+        document.title = title + " · 管理后台";
+        window.dispatchEvent(new StorageEvent('storage', { key: STORAGE_CUSTOM_TITLE }));
+    }
+
+    // 更新抽奖展示状态 (写入共享state，观众页会同步)
+    function updateDisplayState(state) {
+        localStorage.setItem(STORAGE_DISPLAY, JSON.stringify(state));
+        window.dispatchEvent(new StorageEvent('storage', { key: STORAGE_DISPLAY }));
+        // 同时更新管理端预览区
+        if (state.isRolling) {
+            previewRolling.innerText = state.currentName || '🎲 滚动中...';
+            previewCountdown.innerText = state.countdownText || '';
+            if (state.resultText) previewFinal.innerText = state.resultText;
+        } else {
+            if (state.finalWinnersText) previewRolling.innerText = state.finalWinnersText;
+            previewCountdown.innerText = state.countdownText || '';
+            if (state.resultText) previewFinal.innerText = state.resultText;
+        }
+    }
+
+    // 强制停止抽奖（重置状态）
+    function forceStopRolling() {
+        if (rollingInterval) { clearInterval(rollingInterval); rollingInterval = null; }
+        if (rollingTimeout) { clearTimeout(rollingTimeout); rollingTimeout = null; }
+        isRolling = false;
+        startDrawBtn.disabled = false;
+        startDrawBtn.innerText = '🌟 开始抽奖 🌟';
+    }
+
+    // 执行抽奖 (滚动+最终结果)
+    function startLottery() {
+        if (isRolling) { alert("抽奖进行中，请稍后"); return; }
+        if (!participants.length) { alert("报名列表为空，无法抽奖"); return; }
+        let drawNum = parseInt(drawCountInput.value, 10);
+        if (isNaN(drawNum) || drawNum < 1) drawNum = 1;
+        if (drawNum > participants.length) {
+            alert(`抽取人数(${drawNum})超过当前报名人数(${participants.length})`);
+            return;
+        }
+        let rollSec = parseFloat(rollSecondsInput.value);
+        if (isNaN(rollSec) || rollSec <= 0) rollSec = 2;
+        if (rollSec > 6) rollSec = 6;
+
+        // 预先随机抽取最终中奖者 (不放回)
+        const shuffled = [...participants];
+        for (let i = shuffled.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+        }
+        const finalWinners = shuffled.slice(0, drawNum);
+        const winnerNames = finalWinners.map(w => w.name);
+        const finalDisplay = winnerNames.join('、');
+        const resultMsg = `🏆 恭喜：${finalDisplay} 中奖 🏆`;
+
+        isRolling = true;
+        startDrawBtn.disabled = true;
+        startDrawBtn.innerText = '🎲 抽奖中...';
+
+        let remaining = Math.ceil(rollSec);
+        // 初始化显示
+        updateDisplayState({
+            isRolling: true,
+            currentName: '🎲 滚动抽奖 🎲',
+            countdownText: `⏱️ 倒计时 ${remaining} 秒`,
+            resultText: '',
+            finalWinnersText: ''
+        });
+
+        // 倒计时更新
+        const countdownInterval = setInterval(() => {
+            if (!isRolling) { clearInterval(countdownInterval); return; }
+            remaining--;
+            if (remaining >= 0) {
+                const state = JSON.parse(localStorage.getItem(STORAGE_DISPLAY) || '{}');
+                state.countdownText = `⏱️ 倒计时 ${remaining} 秒`;
+                updateDisplayState(state);
+            } else {
+                clearInterval(countdownInterval);
+            }
+        }, 1000);
+
+        // 滚动名字每80ms随机一个
+        const nameList = participants.map(p => p.name);
+        rollingInterval = setInterval(() => {
+            if (!isRolling) return;
+            const randName = nameList[Math.floor(Math.random() * nameList.length)];
+            const currentState = JSON.parse(localStorage.getItem(STORAGE_DISPLAY) || '{}');
+            currentState.currentName = randName;
+            currentState.isRolling = true;
+            updateDisplayState(currentState);
+        }, 70);
+
+        // 设定结束
+        rollingTimeout = setTimeout(() => {
+            if (rollingInterval) clearInterval(rollingInterval);
+            clearInterval(countdownInterval);
+            const finalState = {
+                isRolling: false,
+                currentName: finalDisplay,
+                finalWinnersText: finalDisplay,
+                countdownText: '✨ 抽奖完成 ✨',
+                resultText: resultMsg
+            };
+            updateDisplayState(finalState);
+            isRolling = false;
+            startDrawBtn.disabled = false;
+            startDrawBtn.innerText = '🌟 开始抽奖 🌟';
+        }, rollSec * 1000);
+    }
+
+    // 重置所有报名
+    function resetAll() {
+        if (confirm("⚠️ 重置将清空所有报名数据并开启报名通道，确定吗？")) {
+            forceStopRolling();
+            participants = [];
+            saveParticipants();
+            setRegistrationActive(true);
+            loadParticipants();
+            // 清空抽奖展示状态
+            updateDisplayState({ isRolling: false, currentName: '✨ 重置完成 ✨', finalWinnersText: '', countdownText: '等待抽奖', resultText: '' });
+        }
+    }
+
+    function clearAll() {
+        if (confirm("确认清空所有报名数据？")) {
+            forceStopRolling();
+            participants = [];
+            saveParticipants();
+            loadParticipants();
+        }
+    }
+
+    function exportCSV() {
+        if (!participants.length) { alert("无数据可导出"); return; }
+        let rows = [["序号","姓名","手机号","报名时间"]];
+        participants.forEach((p, idx) => {
+            rows.push([idx+1, p.name, p.phone, new Date(p.timestamp).toLocaleString()]);
+        });
+        const csv = rows.map(row => row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(",")).join("\n");
+        const blob = new Blob(["\uFEFF" + csv], {type: "text/csv;charset=utf-8;"});
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = "lottery_list.csv";
+        link.click();
+        URL.revokeObjectURL(link.href);
+    }
+
+    // 事件绑定
+    startDrawBtn.addEventListener('click', startLottery);
+    startRegBtn.addEventListener('click', () => setRegistrationActive(true));
+    stopRegBtn.addEventListener('click', () => setRegistrationActive(false));
+    resetAllBtn.addEventListener('click', resetAll);
+    exportTableBtn.addEventListener('click', exportCSV);
+    clearAllBtn.addEventListener('click', clearAll);
+    customTitleInput.addEventListener('input', syncCustomTitle);
+
+    // 初始加载
+    function init() {
+        loadParticipants();
+        const savedActive = localStorage.getItem(STORAGE_REG_ACTIVE);
+        if (savedActive !== null) registrationActive = savedActive === 'true';
+        else registrationActive = true;
+        setRegistrationActive(registrationActive);
+        const savedTitle = localStorage.getItem(STORAGE_CUSTOM_TITLE);
+        if (savedTitle) customTitleInput.value = savedTitle;
+        syncCustomTitle();
+        // 清空旧的抽奖展示（避免残留）
+        updateDisplayState({ isRolling: false, currentName: '🎲 点击开始抽奖', finalWinnersText: '', countdownText: '等待抽奖', resultText: '' });
+        // 同步一次人数
+        updateTotalCounter();
+    }
+    init();
+</script>
+</body>
+</html>
